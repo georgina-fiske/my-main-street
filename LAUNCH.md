@@ -33,6 +33,7 @@ Open `sql/live/03_croydon.sql`. Replace the example shop with the real shop list
 Run these two, each in its own **new query** (they don't wipe anything):
 - `sql/live/04_croydon_look.sql` gives Croydon the Maroondah City Council look: no association logo, the headline CROYDON IS OPEN FOR BUSINESS, and the Council's four colours (blue, green, orange, amber) in mixed flat blocks. Run it again now if you ran an older version.
 - `sql/live/05_lockdown.sql` hides the budget limit from the public.
+- `sql/live/14_maroondah_carols.sql` is one file that adds what 13 adds AND starts the Maroondah Carols event for Croydon (coupons work straight away until 31 Jan 2027). Run just this one.
 - `sql/live/13_events.sql` lets a street run a second event (for example the Carols after a festival): a "Start a new event" form in Admin > Key details, and the prize budget and caps start fresh for each event. Earlier sign-ups are kept.
 - `sql/live/12_prize_names.sql` makes shops see the prize name and its message (what to give the customer), not a dollar amount.
 - `sql/live/11_shops_note.sql` adds the message customers see in "Which shop are you?" before shops have signed up ("Check back on 13 November to see participating stores."). You can edit it any time in Admin > Key details.
