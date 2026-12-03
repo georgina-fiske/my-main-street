@@ -102,7 +102,7 @@
     const sus = D.state.signups;
     if (!Array.isArray(sus)) return;
     sq.pending().filter((e) => e.staff).forEach((e) => {
-      if (!sus.some((x) => x.code === e.code)) sus.push({ code: e.code, area: e.area, event: (D.state.events.filter((v) => v.area === e.area).slice(-1)[0] || {}).id, name: e.args.p_name, last_initial: String(e.args.p_last || '').slice(0, 1).toUpperCase(), contact: e.args.p_contact, prize: null, redeemed: false, local: true, created_at: new Date(e.at).toISOString() });
+      if (!sus.some((x) => x.code === e.code)) sus.push({ code: e.code, area: e.area, event: (App.d.currentEvent(e.area) || {}).id, name: e.args.p_name, last_initial: String(e.args.p_last || '').slice(0, 1).toUpperCase(), contact: e.args.p_contact, prize: null, redeemed: false, local: true, created_at: new Date(e.at).toISOString() });
     });
     dq.list().forEach((it) => {
       const s = sus.find((x) => x.code === it.code);

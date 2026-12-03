@@ -37,7 +37,7 @@
       const closed = a.status !== 'live';
       return App.custPage(b, `${again}
         <h2>${esc(String(b.welcome || '').replace(/[.]+$/, ''))}</h2>
-        <p>One sign-up per email and mobile number.${LB.windowText(d0.eventsOf(a.id).slice(-1)[0]) ? ' ' + esc(LB.windowText(d0.eventsOf(a.id).slice(-1)[0])) : ''}</p>
+        <p>One sign-up per email and mobile number.${LB.windowText(d0.currentEvent(a.id)) ? ' ' + esc(LB.windowText(d0.currentEvent(a.id))) : ''}</p>
         ${closed ? '<div class="statecard bad"><h2>Sign-ups are not open yet</h2><p>Please come back soon.</p></div>' : ''}
         <form data-form="lsignup" data-area="${esc(a.id)}" novalidate>
           <label for="f-name">First name</label><input id="f-name" name="name" required autocomplete="given-name" maxlength="40">
@@ -215,7 +215,7 @@
     title: () => 'Shops',
     render(ctx, b) {
       const a = areaOf(ctx), mine = ls.get('msr-code');
-      const win = LB.windowText(d0.eventsOf(a).slice(-1)[0]);
+      const win = LB.windowText(d0.currentEvent(a));
       return App.custPage(b, `<h2>Shops on ${esc(b.place)}</h2>
         <p>Your coupon says where you can use it.${win ? ' ' + esc(win) : ''}</p>
         <label for="shop-q" class="sr">Search shops</label><input id="shop-q" type="search" placeholder="Search shops" data-input="shop-search" autocomplete="off">

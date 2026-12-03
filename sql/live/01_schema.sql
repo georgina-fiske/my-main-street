@@ -175,6 +175,12 @@ language sql immutable as $$ select left(btrim(coalesce(t, '')), n) $$;
 create function _when(t timestamptz) returns text
 language sql stable as $$ select to_char(t at time zone 'Australia/Melbourne', 'Dy FMDD Mon, FMHH12:MIam') $$;
 
+-- The street's current event: the latest one. Sign-up, the prize desk and the budget all work on this one.
+create function _cur_event(a text) returns bigint
+language sql stable security definer set search_path = public as $$
+  select id from events where area = a order by starts_on desc, id desc limit 1
+$$;
+
 create function _day(d date) returns text
 language sql immutable as $$ select to_char(d, 'Dy FMDD Mon') $$;
 
@@ -361,6 +367,9 @@ begin
   select * into s from signups where code = upper(_clean(p_code, 12)) for update;
   if not found then return _err('No one has that code.'); end if;
   if not _can_desk(s.area) then return _err('Please log in with a staff account.'); end if;
+  if s.event is distinct from _cur_event(s.area) then
+    return _err('This sign-up is from an earlier event, so it cannot win a prize now.');
+  end if;
   if s.prize is not null then
     -- the same tap sent twice (a slow connection retrying) is fine
     if (s.prize->>'id')::bigint = p_prize and s.spun_at > now() - interval '2 minutes' then
@@ -371,13 +380,14 @@ begin
   select * into p from prizes where id = p_prize for update;
   if not found then return _err('That prize is gone.'); end if;
   if p.area <> s.area then return _err('That prize belongs to a different street.'); end if;
-  if p.stock - (select count(*) from signups where (prize->>'id')::bigint = p.id) < 1 then
+  if p.stock - (select count(*) from signups where event = s.event and (prize->>'id')::bigint = p.id) < 1 then
     return _err('That prize has run out.');
   end if;
   if p.value > 0 then
     -- one budget for the whole street, shared by every desk
     perform 1 from settings where key = 'budget_limit' for update;
-    select coalesce(sum((prize->>'value')::int), 0) into spent from signups where area = s.area and prize is not null;
+    -- the budget and the caps belong to the event: a new event starts fresh
+    select coalesce(sum((prize->>'value')::int), 0) into spent from signups where event = s.event and prize is not null;
     select coalesce((select value::int from settings where key = 'budget_limit'), 5000) into lim;
     if spent + p.value > lim then return _err('The prize budget is used up. Give a small prize instead.'); end if;
   end if;
@@ -534,7 +544,7 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare given int;
 begin
   if not _can_manage((select area from prizes where id = p_id)) then return _err('Please log in with a staff account.'); end if;
-  select count(*) into given from signups where (prize->>'id')::bigint = p_id;
+  select count(*) into given from signups where event = _cur_event((select area from prizes where id = p_id)) and (prize->>'id')::bigint = p_id;
   if p_stock < given then return _err('That is fewer than have already been won (' || given || ').'); end if;
   if coalesce(p_color, '') !~ '^#[0-9A-Fa-f]{6}$' then return _err('Colours need to look like #560CC9.'); end if;
   if _clean(p_name, 60) = '' then return _err('Please add a name.'); end if;
@@ -553,7 +563,7 @@ create function remove_prize(p_id bigint)
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
   if not _can_manage((select area from prizes where id = p_id)) then return _err('Please log in with a staff account.'); end if;
-  if exists (select 1 from signups where (prize->>'id')::bigint = p_id) then
+  if exists (select 1 from signups where event = _cur_event((select area from prizes where id = p_id)) and (prize->>'id')::bigint = p_id) then
     return _err('Someone already won this, so it cannot be removed.');
   end if;
   delete from prizes where id = p_id;
@@ -681,6 +691,29 @@ begin
   -- coupons already given keep up with the change (unless already used)
   update signups set use_by = p_use_by, valid_from = p_valid_from where event = p_id and prize is not null and not redeemed;
   return jsonb_build_object('ok', true);
+end $$;
+
+-- Start a new event for a street (for example the Carols after the festival). Sign-up moves to it at once.
+-- The prize budget and every prize's cap start fresh. Earlier events and their sign-ups are kept.
+create function event_create(p_area text, p_name text, p_starts date, p_use_by date, p_valid_from date default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare last_start date; new_id bigint;
+begin
+  if not _can_manage(p_area) then return _err('Please log in with a staff account.'); end if;
+  if not exists (select 1 from areas where id = p_area) then return _err('We can''t find that street.'); end if;
+  if _clean(p_name, 80) = '' then return _err('Please add an event name.'); end if;
+  if p_starts is null or p_use_by is null then return _err('Please add the event date and the last day coupons work.'); end if;
+  if p_use_by < p_starts then return _err('The last day has to be after the event.'); end if;
+  if p_valid_from is not null and (p_valid_from < p_starts or p_valid_from > p_use_by) then
+    return _err('The first day coupons work has to be between the event date and the last day.');
+  end if;
+  select max(starts_on) into last_start from events where area = p_area;
+  if last_start is not null and p_starts < last_start then
+    return _err('The new event has to be on or after the last one (' || _day(last_start) || ').');
+  end if;
+  insert into events (area, name, starts_on, use_by, valid_from)
+  values (p_area, _clean(p_name, 80), p_starts, p_use_by, p_valid_from) returning id into new_id;
+  return jsonb_build_object('ok', true, 'id', new_id);
 end $$;
 
 -- ---------- people (staff logins) ----------
@@ -824,7 +857,7 @@ begin
       shop_add(text,text,text), shop_update(text,text,text,boolean),
       add_prize(text,text,int,int,text,text), prize_update(bigint,text,int,int,text,int,text), remove_prize(bigint),
       set_setting(text,text), area_create(text,text,text,text,text,text,text,text,text),
-      area_save_brand(text,jsonb,text,text,text), area_set_status(text,text), event_save(bigint,text,date,date,date), message_save(text,text,text),
+      area_save_brand(text,jsonb,text,text,text), area_set_status(text,text), event_save(bigint,text,date,date,date), event_create(text,text,date,date,date), message_save(text,text,text),
       staff_me(), staff_list(), staff_remove(text), report_rows(text), report_log(text,text)
     to authenticated;
   end if;

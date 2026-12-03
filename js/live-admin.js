@@ -17,6 +17,8 @@
   const limitOf = () => { const v = parseInt(D.state.settings.budget_limit, 10); return Number.isFinite(v) ? v : 5000; };
 
   // ---------- numbers ----------
+  // Rows of the spreadsheet data that belong to the street's current event.
+  const thisEvent = (area, rows) => { const ev = d0.currentEvent(area); return rows && ev ? rows.filter((r) => Number(r.event_id) === Number(ev.id)) : rows; };
   function stats(area) {
     const all = d0.signupsOf(area), won = all.filter((s) => s.prize), coupons = won.filter((s) => Number(s.prize.value) > 0);
     return {
@@ -147,16 +149,16 @@
       const hq = LB.isHq(), S = App.state;
       const link = (t) => (ctx.area ? `/admin?tab=${t}` : `/admin?area=${encodeURIComponent(area)}&tab=${t}`);
       let body = '';
-      if (tab === 'details') body = detailsTab(area);
+      if (tab === 'details') body = detailsTab(area) + newEventPanel(area);
       else if (tab === 'overview') {
         const st = stats(area), limit = limitOf(), pct = limit ? Math.min(100, Math.round((st.value / limit) * 100)) : 0;
-        const ev = d0.eventsOf(area).slice(-1)[0];
+        const ev = d0.currentEvent(area);
         const pctUsed = st.coupons ? Math.round((st.used / st.coupons) * 100) : 0;
         body = `<div class="mcards">
             ${card('people', st.signups, 'Sign-ups')}${card('ticket', st.coupons, 'Coupons won')}${card('dollar', money(st.value), '$ won')}
             ${card('check', st.used, 'Coupons used')}${card('cash', money(st.usedValue), '$ used')}${card('percent', pctUsed + '%', 'Of coupons used')}</div>
           <div class="grid two">
-            <section class="panel"><h3>Sign-ups and coupons won</h3>${chart(reportFor(area))}</section>
+            <section class="panel"><h3>Sign-ups and coupons won</h3>${chart(thisEvent(area, reportFor(area)))}</section>
             <section class="panel meter ${st.value > limit * 0.9 ? 'warn' : ''}"><h3>Budget spent</h3><p class="muted" style="margin:4px 0 14px">Coupon value given out, against your limit.</p>
               <div class="row" style="justify-content:space-between"><b style="font-size:26px">${money(st.value)}</b><span class="muted">of ${money(limit)} (${pct}%)</span></div>
               <div class="bar big" role="img" aria-label="${pct}% of the budget spent"><i style="width:${pct}%"></i></div>
@@ -164,15 +166,16 @@
           <div class="grid two gap">
             <section class="panel"><h3>Sign-ups</h3><p>${a.status === 'live' ? '<span class="tag">Open</span> Customers can sign up now.' : '<span class="tag wait">Closed</span> Customers see "Sign-ups are not open yet".'}</p>
               ${hq ? `<p><button class="btn ${a.status === 'live' ? 'ghost' : 'sun'}" data-act="ladmin-open" data-v="${a.status === 'live' ? 'setting up' : 'live'}">${a.status === 'live' ? 'Close sign-ups' : 'Open sign-ups'}</button></p>` : ''}
-              <h3 style="margin-top:14px">The festival</h3>${ev ? `<p><b>${esc(ev.name)}</b>, ${esc(U.date(ev.starts_on))}.<br>${esc(LB.windowText(ev) || '')}</p><p><a href="${link('details')}">Change the dates and wording in Key details</a></p>` : '<p class="muted">No event yet.</p>'}</section>
+              <h3 style="margin-top:14px">This event</h3>${ev ? `<p><b>${esc(ev.name)}</b>, ${esc(U.date(ev.starts_on))}.<br>${esc(LB.windowText(ev) || '')}</p><p><a href="${link('details')}">Change the dates and wording in Key details</a></p>` : '<p class="muted">No event yet.</p>'}</section>
             <section class="panel"><h3>The wheel</h3>${wheelTable(area, false)}</section></div>
           <div class="grid two gap">${qrCard('Sign-up page (marquee poster)', App.areaOrigin(area), area + '-signup-qr')}${qrCard('Shop set-up (shop one-pager)', App.areaOrigin(area) + '/shop/claim', area + '-shop-qr')}</div>
           <p style="margin-top:14px"><button class="btn" data-act="ladmin-csv">Download spreadsheet</button></p>`;
       } else if (tab === 'signups') {
-        const rows = reportFor(area), q = (S.suQ || '').toLowerCase();
+        const rows = S.suAll ? reportFor(area) : thisEvent(area, reportFor(area)), q = (S.suQ || '').toLowerCase();
         const list = rows ? rows.filter((r) => !q || [r.first_name, r.last_name, r.email, r.mobile, r.code, r.prize, r.status, r.used_at].join(' ').toLowerCase().includes(q)) : null;
         body = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div style="flex:1;min-width:220px"><label for="su-q" class="sr">Search sign-ups</label>
-            <input id="su-q" type="search" placeholder="Search by name, email, mobile or code" data-input="ladmin-search" value="${esc(S.suQ || '')}"></div>
+            <input id="su-q" type="search" placeholder="Search by name, email, mobile or code" data-input="ladmin-search" value="${esc(S.suQ || '')}">
+            <label class="check" style="margin:8px 0 0"><input type="checkbox" id="su-all" data-change="ladmin-all" ${S.suAll ? 'checked' : ''}> Include earlier events</label></div>
             <button class="btn" data-act="ladmin-csv">Download spreadsheet</button></div>
           ${list ? `<p class="muted small">${list.length} of ${rows.length} sign-ups</p><div class="table-wrap"><table><thead><tr>${COLS.map((c) => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody id="su-body">${suRows(list)}</tbody></table></div>` : '<p class="muted">Loading…</p>'}`;
       } else if (tab === 'shops') body = shopsTab(area);
@@ -218,6 +221,7 @@
     const body = document.getElementById('su-body');
     if (rows && body) body.innerHTML = suRows(rows.filter((r) => !q || [r.first_name, r.last_name, r.email, r.mobile, r.code, r.prize, r.status, r.used_at].join(' ').toLowerCase().includes(q)));
   };
+  App.changes['ladmin-all'] = (el) => { App.state.suAll = el.checked; App.render(); };
   App.changes['ladmin-area'] = (el) => { App.state.report = null; App.state.brandDraft = null; App.go('/admin?area=' + encodeURIComponent(el.value) + '&tab=' + (App.ctx.q.get('tab') || 'details')); };
 
   App.acts['ladmin-csv'] = async () => {
@@ -326,14 +330,14 @@
 
   // ---------- Key details: the front page. Change it here and it changes everywhere. ----------
   function detailsTab(area) {
-    const a = d0.area(area), b = App.brandOf(area), ev = d0.eventsOf(area).slice(-1)[0];
-    if (!ev) return '<div class="panel"><h3>Key details</h3><p>This street has no festival yet.</p></div>';
+    const a = d0.area(area), b = App.brandOf(area), ev = d0.currentEvent(area);
+    if (!ev) return '<div class="panel"><h3>Key details</h3><p>This street has no event yet.</p></div>';
     const win = LB.windowText(ev);
     return `<form data-form="ldetails" data-id="${ev.id}">
       <div class="grid two">
-        <section class="panel"><h3>The festival</h3>
-          <label for="kd-name">Festival name</label><input id="kd-name" name="name" value="${esc(ev.name)}" maxlength="80">
-          <label for="kd-date">Festival date</label><input id="kd-date" name="starts" type="date" value="${esc(ev.starts_on)}">
+        <section class="panel"><h3>This event</h3>
+          <label for="kd-name">Event name</label><input id="kd-name" name="name" value="${esc(ev.name)}" maxlength="80">
+          <label for="kd-date">Event date</label><input id="kd-date" name="starts" type="date" value="${esc(ev.starts_on)}">
           <h3 style="margin-top:18px">When coupons work</h3>
           <label for="kd-from">Coupons work from <span class="muted">(optional)</span></label><input id="kd-from" name="valid_from" type="date" value="${esc(ev.valid_from || '')}">
           <p class="muted small" style="margin:4px 0 0">Leave it empty and coupons work straight away. With a date, shops are told not to accept them before it, and customers are told they can't use it today.</p>
@@ -355,6 +359,34 @@
         <ul class="list small" style="margin:6px 0 0"><li>The sign-up page, the coupon page and the shops page</li><li>The coupon email and the text message</li><li>The shop's coupon checker, and the phone redemption</li><li>The spreadsheet, and the Overview</li></ul></div>
         <button class="btn" type="submit">Save key details</button></div></div></form>`;
   }
+
+  // Start a new event (for example the Carols after a festival). Sign-up moves to it straight away and the prize budget and caps start fresh.
+  function newEventPanel(area) {
+    const evs = d0.eventsOf(area).slice().sort((a, b) => String(b.starts_on).localeCompare(String(a.starts_on)) || Number(b.id) - Number(a.id));
+    const cur = evs[0], count = (e) => D.state.signups.filter((s) => Number(s.event) === Number(e.id)).length;
+    return `<form class="panel" data-form="lnewevent" data-area="${esc(area)}"><h3>Start a new event</h3>
+        <p>Use this for the next event on this street. Customers can sign up again, and the prize budget and every prize's cap start fresh. Earlier sign-ups are kept.</p>
+        <div class="prizegrid">
+          <div><label for="ne-name">Event name</label><input id="ne-name" name="name" maxlength="80" placeholder="Maroondah Carols"></div>
+          <div><label for="ne-date">Event date</label><input id="ne-date" name="starts" type="date"></div>
+          <div><label for="ne-from">Coupons work from <span class="muted">(optional)</span></label><input id="ne-from" name="valid_from" type="date"></div>
+          <div><label for="ne-until">Coupons work until</label><input id="ne-until" name="use_by" type="date"></div>
+        </div>
+        <p class="err" id="ne-err" role="alert" hidden></p>
+        <p style="margin-top:12px"><button class="btn" type="submit">Start new event</button></p>
+        ${evs.length > 1 ? `<h3 style="margin-top:22px">Earlier events</h3>${evs.slice(1).map((e) => `<p>${esc(e.name)}: ${esc(U.date(e.starts_on))}, ${count(e)} sign-ups</p>`).join('')}` : ''}
+        ${cur ? `<p class="small">Now running: <b>${esc(cur.name)}</b>.</p>` : ''}</form>`;
+  }
+  App.forms.lnewevent = async (f) => {
+    const d = Object.fromEntries(new FormData(f)), err = document.getElementById('ne-err');
+    const show = (m) => { err.textContent = m; err.hidden = false; };
+    if (!String(d.name || '').trim()) return show('Please add the event name.');
+    if (!d.starts || !d.use_by) return show('Please add the event date and the last day coupons work.');
+    if (!confirm(`Start "${d.name}"? Sign-up moves to it straight away. The prize budget and caps start fresh. Earlier sign-ups are kept.`)) return;
+    const r = await LB.save('event_create', { p_area: f.dataset.area, p_name: d.name, p_starts: d.starts, p_use_by: d.use_by, p_valid_from: d.valid_from || null });
+    if (!r.ok) return show(r.error);
+    U.toast('New event started. Sign-up is open for it now.');
+  };
   const aLink = (t) => (App.ctx && App.ctx.area ? `/admin?tab=${t}` : `/admin?area=${encodeURIComponent(adminArea(App.ctx))}&tab=${t}`);
   App.forms.ldetails = async (f) => {
     const d = Object.fromEntries(new FormData(f)), area = adminArea(App.ctx);
@@ -369,9 +401,9 @@
   const msgKey = (area, k) => 'msg:' + area + ':' + k;
   const msgNow = (area, k) => D.state.settings[msgKey(area, k)] || '';
   const anyNote = (area) => d0.prizesOf(area).some((x) => Number(x.value) > 0 && String(x.message || '').trim());
-  const startsLater = (area) => { const ev = d0.eventsOf(area).slice(-1)[0]; return !!(ev && ev.valid_from && ev.valid_from > U.today()); };
+  const startsLater = (area) => { const ev = d0.currentEvent(area); return !!(ev && ev.valid_from && ev.valid_from > U.today()); };
   function sampleFor(area) {
-    const a = d0.area(area) || {}, b = App.brandOf(area), ev = d0.eventsOf(area).slice(-1)[0] || {}, host = area + '.' + C.baseDomain;
+    const a = d0.area(area) || {}, b = App.brandOf(area), ev = d0.currentEvent(area) || {}, host = area + '.' + C.baseDomain;
     const useBy = ev.use_by ? U.date(ev.use_by) : 'Mon 30 Nov';
     const vf = ev.valid_from ? U.date(ev.valid_from) : U.date(U.today());
     const withNote = d0.prizesOf(area).find((x) => Number(x.value) > 0 && String(x.message || '').trim());
