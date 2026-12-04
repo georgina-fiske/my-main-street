@@ -37,10 +37,11 @@ const H = 'http://croydon.localhost:8099';
   ok(/Fest0/.test(await T(A)), '"Include earlier events" brings the festival back');
   // a customer
   const C = await dev(); await C.goto(H); await C.waitForSelector('form[data-form=lsignup]');
-  ok(/Use coupons by 31 Jan/.test(await T(C)), 'the sign-up page says coupons work until 31 Jan');
+  ok(!/Use coupons/.test(await T(C)), 'the sign-up page no longer talks about coupon dates (it is about joining the wheel)');
   await C.fill('[name=name]', 'Fest0'); await C.fill('[name=last]', 'Smith'); await C.fill('[name=postcode]', '3136'); await C.fill('[name=email]', 'fest0@x.com'); await C.fill('[name=mobile]', '0411000010'); await C.check('[name=terms]');
   await C.click('form[data-form=lsignup] button[type=submit]'); await C.waitForURL(/\/c\/CMS-\d{4}\?k=/);
   ok(true, 'a festival customer can sign up again with the same email and mobile');
+  { const S = await dev(); await S.goto(H + '/shops'); await S.waitForSelector('.hero'); await S.waitForTimeout(500); ok(/Use coupons by 31 Jan/.test(await T(S)), 'the shops page says coupons work until 31 Jan'); }
   // the desk
   const D = await dev(); await login(D, 'desk@x.com'); await D.goto(H + '/desk'); await D.waitForSelector('#desk-in'); await D.waitForTimeout(800);
   ok(/\$0 of \$5,000 spent/.test(await T(D)), 'the desk budget starts at $0 of $5,000');
