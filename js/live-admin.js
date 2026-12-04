@@ -267,6 +267,8 @@
           <div><label for="pz-${p.id}-order">Order</label><input id="pz-${p.id}-order" name="order" inputmode="numeric" value="${p.sort_order}"></div>
           <div><label for="pz-${p.id}-color">Colour</label><input id="pz-${p.id}-color" name="color" type="color" value="${esc(p.color)}" style="width:64px;padding:2px"></div>
         </div>
+        <label for="pz-${p.id}-store">Store this prize comes from <span class="muted">(staff see it on the prize desk. Customers never do)</span></label>
+        <input id="pz-${p.id}-store" name="store" maxlength="80" value="${esc(p.store || '')}" placeholder="For example: Croydon Camera House">
         <label for="pz-${p.id}-msg">Message for the customer <span class="muted">(optional)</span></label>
         <textarea id="pz-${p.id}-msg" name="message" rows="3" maxlength="300" data-input="lprize-hint" data-pid="${p.id}" placeholder="For example: Collect your chocolate bar from the Croydon Bakehouse stall.">${esc(p.message || '')}</textarea>
         <p class="muted small" id="pz-${p.id}-hint" style="margin:4px 0 12px">${esc(noteHint(area, p, p.message))}</p>
@@ -278,19 +280,21 @@
           <div><label for="np-stock">Cap (how many)</label><input id="np-stock" name="stock" inputmode="numeric" required></div>
           <div><label for="np-color">Colour</label><input id="np-color" name="color" type="color" value="#006BB6" style="width:64px;padding:2px"></div>
         </div>
+        <label for="np-store">Store this prize comes from <span class="muted">(staff only)</span></label>
+        <input id="np-store" name="store" maxlength="80" placeholder="For example: Croydon Camera House">
         <label for="np-msg">Message for the customer <span class="muted">(optional)</span></label>
         <textarea id="np-msg" name="message" rows="3" maxlength="300" placeholder="Added to this prize's text, email and coupon page."></textarea>
         <p style="margin-top:12px"><button class="btn" type="submit">Add prize</button></p></form>`;
   }
   App.forms.lprize = async (f) => {
     const d = Object.fromEntries(new FormData(f));
-    const r = await LB.save('prize_update', { p_id: Number(f.dataset.id), p_name: d.name, p_value: parseInt(d.value, 10) || 0, p_stock: parseInt(d.stock, 10) || 0, p_color: d.color, p_order: parseInt(d.order, 10) || 0, p_message: String(d.message || '') });
+    const r = await LB.save('prize_update', { p_id: Number(f.dataset.id), p_name: d.name, p_value: parseInt(d.value, 10) || 0, p_stock: parseInt(d.stock, 10) || 0, p_color: d.color, p_order: parseInt(d.order, 10) || 0, p_message: String(d.message || ''), p_store: String(d.store || '') });
     U.toast(r.ok ? 'Saved.' : r.error, !r.ok);
   };
   App.forms.laddprize = async (f) => {
     const d = Object.fromEntries(new FormData(f)), v = Number(d.value), q = Number(d.stock);
     if (!(v >= 0) || !(q >= 1)) return U.toast('Value and cap need to be numbers.', true);
-    const r = await LB.save('add_prize', { p_area: adminArea(App.ctx), p_name: d.name, p_value: Math.round(v), p_stock: Math.round(q), p_color: d.color, p_message: String(d.message || '') });
+    const r = await LB.save('add_prize', { p_area: adminArea(App.ctx), p_name: d.name, p_value: Math.round(v), p_stock: Math.round(q), p_color: d.color, p_message: String(d.message || ''), p_store: String(d.store || '') });
     if (r.ok) { f.reset(); U.toast('Prize added.'); } else U.toast(r.error, true);
   };
   App.acts['ladmin-rmprize'] = async (b) => { const r = await LB.save('remove_prize', { p_id: Number(b.dataset.id) }); U.toast(r.ok ? 'Removed.' : r.error, !r.ok); };

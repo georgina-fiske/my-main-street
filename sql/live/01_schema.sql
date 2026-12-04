@@ -114,7 +114,8 @@ create table prizes (
   stock      int not null default 0,        -- how many in total (the cap). Left = stock - won
   color      text not null default '#560CC9',  -- the colour of its slice on the wheel
   sort_order int not null default 0,
-  message    text not null default ''       -- an extra note for the customer, added to this prize's text and email
+  message    text not null default '',      -- an extra note for the customer, added to this prize's text and email
+  store      text not null default ''       -- the store or business the prize comes from. Staff only: shown on the prize desk
 );
 
 create table signups (
@@ -526,7 +527,7 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-create function add_prize(p_area text, p_name text, p_value int, p_stock int, p_color text, p_message text default '')
+create function add_prize(p_area text, p_name text, p_value int, p_stock int, p_color text, p_message text default '', p_store text default '')
 returns jsonb language plpgsql security definer set search_path = public as $$
 begin
   if not _can_manage(p_area) then return _err('Please log in with a staff account.'); end if;
@@ -534,12 +535,12 @@ begin
   if p_value is null or p_value < 0 or p_value > 10000 then return _err('Value must be $0 or more.'); end if;
   if p_stock is null or p_stock < 1 or p_stock > 100000 then return _err('How many? Use 1 or more.'); end if;
   if coalesce(p_color, '') !~ '^#[0-9A-Fa-f]{6}$' then p_color := '#560CC9'; end if;
-  insert into prizes (area, name, value, stock, color, sort_order, message)
-  values (p_area, _clean(p_name, 60), p_value, p_stock, upper(p_color), coalesce((select max(sort_order) from prizes where area = p_area), 0) + 1, left(btrim(coalesce(p_message, '')), 300));
+  insert into prizes (area, name, value, stock, color, sort_order, message, store)
+  values (p_area, _clean(p_name, 60), p_value, p_stock, upper(p_color), coalesce((select max(sort_order) from prizes where area = p_area), 0) + 1, left(btrim(coalesce(p_message, '')), 300), _clean(p_store, 80));
   return jsonb_build_object('ok', true);
 end $$;
 
-create function prize_update(p_id bigint, p_name text, p_value int, p_stock int, p_color text, p_order int, p_message text default null)
+create function prize_update(p_id bigint, p_name text, p_value int, p_stock int, p_color text, p_order int, p_message text default null, p_store text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare given int;
 begin
@@ -550,7 +551,8 @@ begin
   if _clean(p_name, 60) = '' then return _err('Please add a name.'); end if;
   if given > 0 and p_value <> (select value from prizes where id = p_id) then return _err('Someone has already won this, so its value cannot change.'); end if;
   update prizes set name = _clean(p_name, 60), value = p_value, stock = p_stock, color = upper(p_color), sort_order = coalesce(p_order, sort_order),
-         message = case when p_message is null then message else left(btrim(p_message), 300) end
+         message = case when p_message is null then message else left(btrim(p_message), 300) end,
+         store = case when p_store is null then store else _clean(p_store, 80) end
    where id = p_id;
   -- coupons already given show the new note too
   if p_message is not null then
@@ -855,7 +857,7 @@ begin
       award_prize(text,bigint), undo_prize(text),
       shop_me(), shop_check(text), shop_use(text), shop_summary(), shop_reset_code(),
       shop_add(text,text,text), shop_update(text,text,text,boolean),
-      add_prize(text,text,int,int,text,text), prize_update(bigint,text,int,int,text,int,text), remove_prize(bigint),
+      add_prize(text,text,int,int,text,text,text), prize_update(bigint,text,int,int,text,int,text,text), remove_prize(bigint),
       set_setting(text,text), area_create(text,text,text,text,text,text,text,text,text),
       area_save_brand(text,jsonb,text,text,text), area_set_status(text,text), event_save(bigint,text,date,date,date), event_create(text,text,date,date,date), message_save(text,text,text),
       staff_me(), staff_list(), staff_remove(text), report_rows(text), report_log(text,text)

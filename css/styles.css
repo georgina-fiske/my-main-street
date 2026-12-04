@@ -400,3 +400,9 @@ body.embed .intro{display:none}
 .warnline{margin:6px 0;padding:8px 12px;border-radius:10px;background:var(--sun-soft);font-size:14px}
 .prizegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .prizecard h3{display:flex;align-items:center}
+
+/* Prize desk: the store each prize comes from */
+.wheelbtn .store{display:block;font-weight:600;font-size:13px;margin-top:2px}
+.storelist{margin:10px 0 14px}
+.storelist ul{margin:6px 0 0;padding:0;list-style:none}
+.storelist li{margin:4px 0}
