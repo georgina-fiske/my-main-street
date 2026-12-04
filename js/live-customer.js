@@ -37,7 +37,7 @@
       const closed = a.status !== 'live';
       return App.custPage(b, `${again}
         <h2>${esc(String(b.welcome || '').replace(/[.]+$/, ''))}</h2>
-        <p>One sign-up per email and mobile number.${LB.windowText(d0.currentEvent(a.id)) ? ' ' + esc(LB.windowText(d0.currentEvent(a.id))) : ''}</p>
+        <p>One sign-up per email and mobile number.</p>
         ${closed ? '<div class="statecard bad"><h2>Sign-ups are not open yet</h2><p>Please come back soon.</p></div>' : ''}
         <form data-form="lsignup" data-area="${esc(a.id)}" novalidate>
           <label for="f-name">First name</label><input id="f-name" name="name" required autocomplete="given-name" maxlength="40">
@@ -45,7 +45,7 @@
           <label for="f-post">Postcode</label><input id="f-post" name="postcode" inputmode="numeric" maxlength="4" required autocomplete="postal-code">
           <label for="f-email">Email</label><input id="f-email" name="email" type="email" required autocomplete="email" maxlength="120">
           <label for="f-mob">Mobile</label><input id="f-mob" name="mobile" inputmode="tel" required autocomplete="tel" placeholder="04xx xxx xxx" maxlength="14">
-          <fieldset><legend>Send my coupon by</legend>
+          <fieldset><legend>Contact me by</legend>
             <div class="row"><label class="check"><input type="radio" id="f-c-email" name="contact" value="email" checked> Email</label>
             <label class="check"><input type="radio" id="f-c-text" name="contact" value="text"> Text message</label></div></fieldset>
           <label class="check"><input type="checkbox" id="f-optin" name="optin"> <span>I agree to receive news and updates from ${esc(LB.councilName(a))}, the ${esc(b.place)} Traders Association, or related parties (optional). We never sell your details.</span></label>
