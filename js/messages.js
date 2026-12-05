@@ -20,6 +20,7 @@
       'Thanks for spinning the wheel at {event} today!',
       '**You won: {prize}**\n**Your coupon code: {code}**',
       '{prizeNote}',
+      "Thank you so much, you've collected your prize off Main Street. We want to thank **{business}** for this prize. Please head down to Main Street because Croydon Main Street is my Main Street.",
       // When the prize has its own message, that message says where it works, so we don't also say "any shop".
       hasStart
         ? (hasNote ? "**You can't use it today.** Use it between **{validFromShort}** and **{useByShort}**. Just show this email or your code at the counter."
@@ -32,11 +33,11 @@
     ].join('\n\n')
   });
   const DEFAULTS = defaults(false);
-  const FIELDS = ['name', 'prize', 'prizeNote', 'value', 'code', 'useBy', 'useByShort', 'validFrom', 'validFromShort', 'place', 'event', 'link', 'shops'];
+  const FIELDS = ['name', 'prize', 'prizeNote', 'value', 'code', 'useBy', 'useByShort', 'validFrom', 'validFromShort', 'place', 'event', 'link', 'shops', 'business'];
   // d -> the values that go into the {brackets}
   const valuesOf = (d, forEmail) => ({
     name: d.name, prize: d.prizeName || (money(d.value) + ' coupon'), prizeNote: String(d.prizeNote || '').trim(), value: money(d.value), code: d.code, useBy: d.useBy, useByShort: d.useByShort, validFrom: d.validFrom || '', validFromShort: d.validFromShort || '', place: d.place, event: d.event,
-    link: forEmail ? (d.couponUrl || d.link || '') : (d.link || ''), shops: d.shopsUrl || ''
+    link: forEmail ? (d.couponUrl || d.link || '') : (d.link || ''), shops: d.shopsUrl || '', business: d.business || 'our Main Street traders'
   });
   const fill = (t, vars, enc) => String(t).replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? enc(vars[k] == null ? '' : vars[k]) : m));
   // Which {brackets} in a piece of wording are not ones we know (so staff can be warned)

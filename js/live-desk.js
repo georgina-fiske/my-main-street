@@ -35,7 +35,7 @@
         const off = !ok || cur.prize || l <= 0 || over || !!saving;
         const label = l <= 0 ? 'Used up' : over ? 'Over budget' : l + ' left';
         return `<button class="wheelbtn" data-act="ldesk-award" data-prize="${p.id}" ${off ? 'disabled' : ''} style="background:${esc(p.color)};color:${U.textOn(p.color)}">
-          <span class="n">${esc(p.name)}</span>${p.store ? `<span class="store">${esc(p.store)}</span>` : ''}<span class="left">${label}</span></button>`;
+          <span class="n">${esc(p.store || p.name)}</span>${p.store ? `<small>${esc(p.name)}</small>` : ''}<span class="left">${label}</span></button>`;
       }).join('') || '<p class="muted">No prizes yet. Add them in Admin.</p>';
 
       const canUndo = undoLeft > 0 && last && (!last.redeemed || last.redeemed_at === 'desk');
