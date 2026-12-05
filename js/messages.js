@@ -53,6 +53,15 @@
   }
   const hexOr = (v, fallback) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : fallback);
 
+  // The coloured headline strip at the top of every email (nothing if the street has no headline or palette).
+  function bannerOf(d) {
+    const pal = (Array.isArray(d.palette) ? d.palette : []).filter((x) => /^#[0-9a-f]{6}$/i.test(x));
+    const banner = d.headline && pal.length >= 3
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="background:${pal[0]};color:${inkOn(pal[0])};padding:20px 16px;font-family:Montserrat,Arial,sans-serif;font-weight:800;font-size:26px;line-height:1.05;text-transform:uppercase">${esc(d.headline)}</td></tr><tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${pal.slice(1).map((x) => `<td height="14" style="background:${x};font-size:0;line-height:0">&nbsp;</td>`).join('')}</tr></table></td></tr></table>`
+      : '';
+    return banner;
+  }
+
   function email(d) {
     const url = d.origin || 'https://' + domain;
     const shops = d.shopsUrl || url + '/' + d.area + '/shops';
@@ -60,10 +69,7 @@
     const c = d.custom || {};
     const hasNote = !!String(d.prizeNote || '').trim();
     const subject = fill((c.email_subject && String(c.email_subject).trim()) || defaults(!!d.hasStart, hasNote).email_subject, valuesOf(d, true), (x) => String(x).replace(/[\r\n]+/g, ' '));
-    const pal = (Array.isArray(d.palette) ? d.palette : []).filter((x) => /^#[0-9a-f]{6}$/i.test(x));
-    const banner = d.headline && pal.length >= 3
-      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="background:${pal[0]};color:${inkOn(pal[0])};padding:20px 16px;font-family:Montserrat,Arial,sans-serif;font-weight:800;font-size:26px;line-height:1.05;text-transform:uppercase">${esc(d.headline)}</td></tr><tr><td style="padding:0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${pal.slice(1).map((x) => `<td height="14" style="background:${x};font-size:0;line-height:0">&nbsp;</td>`).join('')}</tr></table></td></tr></table>`
-      : '';
+    const banner = bannerOf(d);
     const buttons = `<p>${d.couponUrl ? `<a href="${esc(d.couponUrl)}" style="display:inline-block;background:${accent};color:${inkOn(accent)};text-decoration:none;font-weight:700;padding:10px 16px;border-radius:10px;margin-right:8px">Open your coupon</a>` : ''}<a href="${esc(shops)}" style="display:inline-block;background:${main};color:${inkOn(main)};text-decoration:none;font-weight:700;padding:10px 16px;border-radius:10px">See the shops</a></p>
         ${d.couponUrl ? `<p style="font-size:13px;color:#5E5180">If a button doesn't open, copy this link into your browser:<br>${esc(d.couponUrl)}</p>` : ''}`;
     // The body: blank lines make paragraphs, **double stars** make bold, and a line with just [buttons] is where the buttons go.
@@ -113,5 +119,23 @@
     return { text, length: text.length, parts: text.length <= 160 ? 1 : 2, noteDropped: !!note && !withNote.includes(text) };
   }
 
-  return { email, sms, DEFAULTS, defaults, FIELDS, unknownIn };
+  // One-off "thank you" email (Admin does not edit this one). d: {name, event, place, area, origin, color, headline, palette, fromName, fromAddress, replyTo, unsubUrl, safetyUrl, groups: [[business, ...], ...], subject, intro}
+  function thanks(d) {
+    const url = d.origin || 'https://' + domain;
+    const subject = String(d.subject || 'Thank you for choosing to Scan, Spin & Win with ' + (d.place || 'us')).replace(/[\r\n]+/g, ' ');
+    const groups = (d.groups || []).filter((g) => g && g.length);
+    const list = groups.map((g) => `<p style="margin:0 0 14px">${g.map(esc).join('<br>')}</p>`).join('');
+    const html =
+      `${bannerOf(d)}<div style="font-family:Montserrat,Arial,sans-serif;color:#1E0B45;line-height:1.5;font-size:15px;padding:16px 0 0">
+        <p>Hi ${esc(d.name)},</p>
+        <p>Thank you for choosing to Scan, Spin &amp; Win with <b>${esc(d.place)}</b>.</p>
+        <p>Our prizes are thanks to these local businesses. Please say hello to them next time you are on the street.</p>
+        ${list}
+        <p>See you on Main Street!</p>
+        <p style="font-size:12px;color:#5E5180">You're getting this because you signed up at ${esc(d.event)}. <a href="${esc(d.unsubUrl || '#')}">Unsubscribe</a> · <a href="${esc(d.safetyUrl || url + '/safety')}">Safety and privacy</a></p>
+      </div>`;
+    return { from: `${d.fromName} <${d.fromAddress}>`, replyTo: d.replyTo, subject, html };
+  }
+
+  return { email, thanks, sms, DEFAULTS, defaults, FIELDS, unknownIn };
 });

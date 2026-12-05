@@ -6,6 +6,9 @@
   node_bundler = "esbuild"
   included_files = ["js/messages.js"]
 
+[functions."send-broadcasts"]
+  schedule = "*/5 * * * *"
+
 # The send-message functions live at /.netlify/functions/... and need no redirect.
 
 # Every page address (/croydon, /c/CMS-1234, /demo/4, /desk ...) opens the app.
