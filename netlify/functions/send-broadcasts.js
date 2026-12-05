@@ -3,6 +3,7 @@
 // To stop one: update broadcasts set status = 'cancelled' where key = '...';
 const makeMessages = require('../../js/messages.js');
 const { client } = require('./_supabase.js');
+const { sendSms } = require('./_sms.js');
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const BATCH = 100;
@@ -23,9 +24,10 @@ exports.handler = async (event, ...rest) => {
     const ev = (await sb.rows('/rest/v1/events?select=name&id=eq.' + b.event))[0];
     if (!area) { await set('cancelled'); continue; }
     const done = new Set((await sb.rows('/rest/v1/broadcast_log?select=code&key=eq.' + encodeURIComponent(b.key) + '&ok=eq.true&limit=100000')).map((r) => r.code));
-    const people = await sb.rows('/rest/v1/signups?select=code,name&event=eq.' + b.event + '&contact=eq.email&limit=100000');
-    const priv = new Map((await sb.rows('/rest/v1/signup_private?select=code,email,unsub&event=eq.' + b.event + '&optin=eq.true&email=neq.&limit=100000')).map((r) => [r.code, r]));
-    const todo = people.filter((p) => !done.has(p.code) && priv.has(p.code));
+    const people = await sb.rows('/rest/v1/signups?select=code,name,contact&event=eq.' + b.event + '&limit=100000');
+    const priv = new Map((await sb.rows('/rest/v1/signup_private?select=code,email,mobile,unsub&event=eq.' + b.event + '&optin=eq.true&limit=100000')).map((r) => [r.code, r]));
+    const todo = people.filter((p) => !done.has(p.code) && priv.has(p.code) && (p.contact === 'text' ? priv.get(p.code).mobile : priv.get(p.code).email));
+    const emailTo = todo.filter((p) => p.contact !== 'text'), textTo = todo.filter((p) => p.contact === 'text');
     const baseDomain = env.BASE_DOMAIN || 'my-mainstreet.com.au';
     const host = area.id + '.' + baseDomain, origin = 'https://' + host;
     const Messages = makeMessages({ domain: host, esc, money: (n) => '$' + n });
@@ -37,8 +39,8 @@ exports.handler = async (event, ...rest) => {
       unsubUrl: origin + '/u/' + priv.get(p.code).unsub, safetyUrl: 'https://' + baseDomain + '/safety'
     });
     let sent = 0, failed = 0;
-    for (let i = 0; i < todo.length; i += BATCH) {
-      const chunk = todo.slice(i, i + BATCH), mails = chunk.map(build);
+    for (let i = 0; i < emailTo.length; i += BATCH) {
+      const chunk = emailTo.slice(i, i + BATCH), mails = chunk.map(build);
       const r = await fetchFn('https://api.resend.com/emails/batch', {
         method: 'POST',
         headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json', 'idempotency-key': 'bc-' + b.key + '-' + chunk[0].code + '-' + chunk.length },
@@ -48,6 +50,14 @@ exports.handler = async (event, ...rest) => {
       if (!ok) console.error('send-broadcasts: Resend error', r.status, await r.text().catch(() => ''));
       await sb.call('/rest/v1/broadcast_log?on_conflict=key,code', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(chunk.map((p) => ({ key: b.key, code: p.code, ok, note: ok ? '' : 'Resend ' + r.status, at: now }))) });
       if (ok) sent += chunk.length; else failed += chunk.length;
+    }
+    // texts: one at a time, to the people who chose text
+    const textBody = 'Thanks for choosing to Scan, Spin & Win with ' + place + '! Our prizes are thanks to local businesses. See them here: ' + host + '/shops Reply STOP to opt out';
+    if (textTo.length && !(env.SMS_PROVIDER && env.SMS_API_KEY)) { console.error('send-broadcasts: texts are not switched on'); failed += textTo.length; }
+    else for (const p of textTo) {
+      const r = await sendSms(fetchFn, env, priv.get(p.code).mobile, textBody);
+      await sb.call('/rest/v1/broadcast_log?on_conflict=key,code', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ key: b.key, code: p.code, ok: r.ok, note: r.ok ? '' : String(r.why).slice(0, 200), at: now }]) });
+      if (r.ok) sent++; else failed++;
     }
     await set(failed ? 'waiting' : 'sent');           // failed ones are tried again on the next run
     report.push({ key: b.key, sent, failed });
